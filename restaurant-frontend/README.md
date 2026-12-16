@@ -1,11 +1,8 @@
 # restaurant-frontend
 
-React + Vite frontend for the Restaurant API (Lab 8 and Lab 9).
+React + Vite frontend for the Restaurant API. See the main README for setup.
 
 ```bash
-cp .env.example .env      # set VITE_GOOGLE_CLIENT_ID
 npm install
-npm run dev               # https://localhost:3001
+npm run dev     # https://localhost:3001
 ```
-
-See the main README in the parent folder for the full setup.

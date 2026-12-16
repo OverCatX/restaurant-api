@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-time setup: secrets (.env), HTTPS certificate, frontend packages.
 #   ./setup.sh            -> H2 database (nothing else to install)
-#   ./setup.sh postgres   -> PostgreSQL in Docker (Lab 3 "dev" profile)
+#   ./setup.sh postgres   -> PostgreSQL in Docker
 set -euo pipefail
 cd "$(dirname "$0")"
 
