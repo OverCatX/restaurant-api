@@ -1,0 +1,15 @@
+# PostgreSQL for the "dev" profile (Lab 3). Values come from src/main/resources/.env
+#   docker compose --env-file src/main/resources/.env up -d
+services:
+  postgres:
+    image: postgres:17
+    container_name: postgres_restaurant
+    environment:
+      POSTGRES_USER: ${SPRING_DATASOURCE_USERNAME}
+      POSTGRES_PASSWORD: ${SPRING_DATASOURCE_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:
