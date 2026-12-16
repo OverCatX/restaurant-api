@@ -317,6 +317,18 @@ class SecurityIntegrationTests {
         assertThat(userRepository.findByUsername("secretname").getName()).isEqualTo("Very Private");
     }
 
+    // ---------- Optional admin account from .env ----------
+
+    @Test
+    void adminAccountFromEnvCanCreateRestaurants() throws Exception {
+        Cookie admin = login("seedadmin", "seedadmin-pass");
+        mvc.perform(get("/api/auth/me").cookie(admin))
+                .andExpect(jsonPath("$.role").value("ROLE_ADMIN"));
+        mvc.perform(post("/api/restaurants").cookie(admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(restaurantJson("Seeded Admin Cafe", 4)))
+                .andExpect(status().isOk());
+    }
+
     // ---------- Lab 9: Google login ----------
 
     @Test

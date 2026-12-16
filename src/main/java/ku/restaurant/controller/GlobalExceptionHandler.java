@@ -8,6 +8,7 @@ import io.jsonwebtoken.security.SignatureException;
 import jakarta.persistence.EntityExistsException;
 import jakarta.persistence.EntityNotFoundException;
 import jakarta.servlet.http.HttpServletRequest;
+import ku.restaurant.security.InvalidGoogleTokenException;
 import ku.restaurant.security.RevokedJwtException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -101,6 +102,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<String> handleBadCredentialsExceptions(BadCredentialsException ex) {
         // details are logged by AuthenticationEventListener; keep the message generic
         return new ResponseEntity<>("Invalid username or password", HttpStatus.UNAUTHORIZED);
+    }
+
+    @ExceptionHandler(InvalidGoogleTokenException.class)
+    public ResponseEntity<String> handleInvalidGoogleToken(InvalidGoogleTokenException ex) {
+        logger.warn("Google login rejected: {}", ex.getMessage());
+        return new ResponseEntity<>("Invalid Google token", HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(AuthenticationException.class)

@@ -1,145 +1,156 @@
-# Restaurant API — Secure Software Development (Labs 1–9)
+# Restaurant API
 
+Secure Software Development — Labs 1–9 + assignment extras.
 Spring Boot 4 (Java 21) REST API with a React + Vite frontend.
-Everything from Lab 1 to Lab 9 is implemented, plus the extra exception-handling and logging tasks.
 
-```
-restaurant-api/
-├── src/main/java/ku/restaurant/
-│   ├── config/        JacksonConfig (pagination DTO)
-│   ├── controller/    AuthenticationController, RestaurantController, GlobalExceptionHandler
-│   ├── dto/           RestaurantRequest, SignupRequest, LoginRequest, GoogleAuthRequest, UserInfoResponse
-│   ├── entity/        Restaurant, User
-│   ├── listener/      AuthenticationEventListener, AuthorizationEventListener
-│   ├── repository/    RestaurantRepository, UserRepository
-│   ├── security/      SecurityConfig, JwtUtil, JwtAuthFilter, JwtCookieAuthFilter, CorsConfig,
-│   │                  AttributeEncryptor, UnauthorizedEntryPointJwt, CustomAccessDeniedHandler
-│   ├── service/       RestaurantService, UserService, CustomUserDetailsService
-│   └── util/          LogSanitizer
-├── src/test/java/...  SecurityIntegrationTests (17 tests covering every lab)
-└── restaurant-frontend/   React + Vite (Lab 8, Lab 9)
+## Quick start
+
+You need **Java 21+**, **Node.js 22+** and **OpenSSL** (already on macOS / Linux).
+Docker is only needed for PostgreSQL.
+
+```bash
+git clone https://github.com/OverCatX/restaurant-api.git
+cd restaurant-api
+./setup.sh              # H2 database, nothing else to install
+# or: ./setup.sh postgres   (PostgreSQL in Docker — Lab 3 "dev" profile)
 ```
 
-## What each lab added
+`setup.sh` creates `.env` with random secrets, an HTTPS certificate and an admin account, then installs the frontend packages. It prints the admin username and password at the end.
 
-| Lab | Topic | Where |
-|---|---|---|
-| 1 | Spring Web API + Spring Data JPA (CRUD, find by name/location), H2, `.env` config | `RestaurantController`, `RestaurantService`, `RestaurantRepository` |
-| 2 | UUID keys, DTOs (no mass assignment), Spring Security, signup with Argon2id, login with JWT | `dto/*`, `SecurityConfig`, `JwtUtil`, `JwtAuthFilter`, `CustomUserDetailsService` |
-| 3 | PostgreSQL/MySQL, Spring profiles (`dev` = PostgreSQL, `test` = H2), RBAC (`ROLE_USER`, `ROLE_ADMIN`) | `application-*.properties`, `SecurityConfig` |
-| 4 | Input validation (`@Valid`), error handling with proper HTTP status | DTO annotations, `GlobalExceptionHandler` |
-| 5 | Logging with SLF4J, login success/failure events, log file `log/restaurant-api.log` | `listener/*`, `GlobalExceptionHandler` |
-| 6 | Pagination (`offset`, `pageSize`, `sortBy`) | `RestaurantController`, `JacksonConfig` |
-| 7 | Database encryption: H2 TDE (`CIPHER=AES`) and column-level encryption of `User.name` | `AttributeEncryptor`, `.env.example` |
-| 8 | JWT in a `__Host-` HttpOnly/Secure/SameSite=Strict cookie, CORS, HTTPS (8443), `/me`, logout, secure headers, React frontend | `AuthenticationController`, `JwtCookieAuthFilter`, `CorsConfig`, `restaurant-frontend/` |
-| 9 | Google sign-in (ID token verified by the backend, then our own JWT cookie) | `/api/auth/google`, `UserService.findOrCreateGoogleUser`, `GoogleLoginButton.jsx` |
+Then, in two terminals:
+
+```bash
+./mvnw spring-boot:run                      # backend  -> https://localhost:8443
+```
+
+```bash
+cd restaurant-frontend && npm run dev       # frontend -> https://localhost:3001
+```
+
+Open **https://localhost:3001**, register a user, and log in. Log in as the admin to see **Add Restaurant**.
+
+> **Certificate warning?** Without [mkcert](https://github.com/FiloSottile/mkcert) the certificate is self-signed.
+> Open https://localhost:8443/api/auth/me once and accept the warning, then reload the frontend.
+> For a certificate your browser trusts: `brew install mkcert nss`, delete `src/main/resources/keystore.p12`, run `./setup.sh` again.
+> Firefox handles local certificates best (as the lab says).
+
+## Testing
+
+```bash
+./mvnw test                  # 21 automated tests, no setup needed
+./scripts/smoke-test.sh      # 25 end-to-end checks against the running backend
+```
+
+| What is checked | Where |
+|---|---|
+| Signup/login, validation, duplicate username, wrong password | tests + smoke test |
+| Cookie is `__Host-`, `HttpOnly`, `Secure`, `SameSite=Strict` | tests + smoke test |
+| RBAC: user can read, only admin can add / edit / delete | tests + smoke test |
+| Bad, tampered, expired and logged-out JWTs → 401 via `GlobalExceptionHandler` | tests + smoke test |
+| Roles logged at sign-in; granted/denied access logged with roles | tests (log output) |
+| Pagination and its limits | tests + smoke test |
+| `User.name` stored encrypted in the database | tests (checked with SQL) |
+| Security headers and CORS | tests + smoke test |
+| Google token rejected when invalid | tests |
+
+The frontend was checked by hand in a browser: register (including the validation message), login, list, admin-only menu, add restaurant, pagination, logout.
 
 ## Assignment extras
 
-1. **Catch clauses in `JwtUtil` and `JwtAuthFilter` now use `GlobalExceptionHandler`.**
-   `JwtUtil.validateJwtToken` no longer catches anything — jjwt throws `SignatureException`,
-   `MalformedJwtException`, `ExpiredJwtException`, `UnsupportedJwtException`, and a logged-out
-   token throws `RevokedJwtException`. `JwtAuthFilter` (and `JwtCookieAuthFilter`, which extends it)
-   passes any exception to Spring's `HandlerExceptionResolver`, so it reaches the
-   `@ExceptionHandler` methods in `GlobalExceptionHandler`. Those log the details and return 401
-   with a short message. The lab version also hid controller exceptions because `filterChain.doFilter`
-   was inside the `try`; that is fixed.
-2. **Authorization logs with roles.**
-   - Sign-in: `jenny has successfully logged in with roles [ROLE_USER] at ...` (password and Google login).
-   - Every access decision: `Access GRANTED: user 'jenny' with roles [ROLE_USER] to GET /api/restaurants` (DEBUG)
-     and `Access DENIED: user 'jenny' with roles [ROLE_USER] tried to access POST /api/restaurants` (WARN).
-   - Admin actions: `Restaurant <id> 'Art of Coffee' created by 'boss'`.
-3. **(Optional) `EntityExistsException` for an existing username.** `UserService.createUser` throws it and
-   `AuthenticationController.registerUser` is now just `createUser` + success response.
-4. **Lab homework**: other exception handlers (Lab 4), `role` in `UserInfoResponse` so the frontend shows the
-   *Add Restaurant* menu only to admins (Lab 8).
+1. **`JwtUtil` / `JwtAuthFilter` catch clauses → `GlobalExceptionHandler`.**
+   `JwtUtil.validateJwtToken` has no `try/catch` anymore. jjwt's exceptions (`SignatureException`, `MalformedJwtException`, `ExpiredJwtException`, `UnsupportedJwtException`) and our `RevokedJwtException` are passed by `JwtAuthFilter` to Spring's `HandlerExceptionResolver`. They then reach the `@ExceptionHandler` methods in `GlobalExceptionHandler`, which log the details and return `401`.
+2. **Access-control logs with roles** (`log/restaurant-api.log`):
+   ```
+   jenny has successfully logged in with roles [ROLE_USER] at 2026-12-16T07:23:08Z
+   Access GRANTED: user 'jenny' with roles [ROLE_USER] to GET /api/restaurants
+   Access DENIED: user 'jenny' with roles [ROLE_USER] tried to access POST /api/restaurants
+   ```
+3. **(Optional) `EntityExistsException`.** `UserService.createUser` throws it for an existing username, so `AuthenticationController.registerUser` only calls the service.
+
+## Labs
+
+| Lab | Topic | Main files |
+|---|---|---|
+| 1 | REST API + Spring Data JPA | `RestaurantController`, `RestaurantService`, `RestaurantRepository` |
+| 2 | UUID, DTOs, Spring Security, Argon2id, JWT | `dto/`, `SecurityConfig`, `JwtUtil`, `JwtAuthFilter` |
+| 3 | PostgreSQL/MySQL, profiles (`dev`/`test`), RBAC | `application-*.properties`, `SecurityConfig` |
+| 4 | Input validation, error handling | DTO annotations, `GlobalExceptionHandler` |
+| 5 | Logging | `AuthenticationEventListener`, `AuthorizationEventListener` |
+| 6 | Pagination | `RestaurantController`, `JacksonConfig` |
+| 7 | DB encryption: H2 `CIPHER=AES`, column-level encryption | `AttributeEncryptor`, `User.name` |
+| 8 | JWT in HttpOnly cookie, HTTPS, CORS, `/me`, logout, secure headers, frontend | `AuthenticationController`, `JwtCookieAuthFilter`, `CorsConfig`, `restaurant-frontend/` |
+| 9 | Google sign-in | `/api/auth/google`, `GoogleLoginButton.jsx` |
+
+Lab homework is included too: more exception handlers (Lab 4), roles in the logs (Lab 5), and `role` in `/me` so only admins see the admin menu (Lab 8).
 
 ## Security fixes on top of the lab code
 
 | Problem in the lab code | Fix |
 |---|---|
-| `DELETE "/api/restaurants"` matcher does not match `/api/restaurants/{id}`, so any user could delete | matcher is `/api/restaurants/**` (test: `userCanReadButNotWrite`) |
-| Logout removed the token from `tokenStore` but validation never checked it, so a logged-out token still worked | `validateJwtToken` rejects tokens not in the store (test: `logoutRevokesTheToken`) |
-| Google users got the password `NO_PASSWORD`, so anyone could log in to a Google account through `/login` | random unguessable password; a Google login can't take over a local account |
-| `AES` = AES/ECB (same name → same ciphertext) and one shared, non-thread-safe `Cipher` | AES-GCM with a random IV per value, new `Cipher` per call, key length checked at start-up |
-| Filters were both `@Component` and `@Bean`, so they ran twice | filters are created only inside `SecurityConfig` |
-| `pageSize`/`sortBy` unbounded (dump whole table, sort by any column) | `pageSize` 1–100, `sortBy` whitelist |
-| User input written straight to logs (log injection) | `LogSanitizer` strips control characters |
-| Generic errors could return stack traces | fallback handler returns `Internal server error` and logs the details |
-| Name regex rejected "Jenny Smith" | letters with single spaces |
-| Secrets in properties | everything comes from `.env` (git-ignored); `.env.example` documents it |
+| `DELETE /api/restaurants` matcher misses `/api/restaurants/{id}`, so any user could delete | matcher is `/api/restaurants/**` |
+| Logout did not really revoke the token (validation never checked `tokenStore`) | revoked tokens get `401` |
+| Google users had the password `NO_PASSWORD`, so anyone could log in to them via `/login` | random secret password; Google can't take over a local account; email must be verified |
+| `AES` means AES/ECB (same name → same ciphertext); `Cipher` shared between threads | AES-GCM, random IV per value, new `Cipher` per call |
+| Filters registered twice (`@Component` + `@Bean`); `filterChain.doFilter` inside `try` hid errors | filters built only in `SecurityConfig`; chain call outside `try` |
+| `pageSize` / `sortBy` unlimited | `pageSize` 1–100, `sortBy` whitelist |
+| User input written to logs as-is (log injection) | `LogSanitizer` |
+| Stack traces could leak to clients | generic `500` message, details only in the log |
 
-Also: Google ID tokens must have a verified email, the cookie lifetime follows `jwt.expiration`,
-CORS allows only `https://localhost:3001`, and responses carry CSP, HSTS, `X-Frame-Options: DENY`,
-`Referrer-Policy`, `Permissions-Policy` and `Cache-Control: no-store`.
+Extra: CSP, HSTS, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cache-Control: no-store` headers; CORS allows only the frontend; cookie lifetime = JWT lifetime; secrets only in `.env` (git-ignored).
 
-## Running it
+## Configuration
 
-### 1. Secrets
+Everything is in `src/main/resources/.env` (created by `setup.sh`, template: `.env.example`).
 
-```bash
-cp src/main/resources/.env.example src/main/resources/.env
-openssl rand -hex 32   # -> JWT_SECRET
-openssl rand -hex 16   # -> DB_SECRET (32 characters)
-```
+| Variable | Meaning |
+|---|---|
+| `SPRING_PROFILES_ACTIVE` | `test` = H2, `dev` = PostgreSQL |
+| `SPRING_DATASOURCE_URL` / `_USERNAME` / `_PASSWORD` | database connection |
+| `JWT_SECRET` | JWT signing key (≥ 256 bits) |
+| `DB_SECRET` | AES key for column encryption (16 or 32 characters) |
+| `ADMIN_USERNAME` / `ADMIN_PASSWORD` | first admin, created at start-up if missing |
+| `GOOGLE_CLIENT_ID` | Google login (optional) |
+| `CORS_ALLOWED_ORIGIN` | frontend URL (default `https://localhost:3001`) |
 
-### 2. HTTPS certificate (Lab 8)
+**Google login (optional, Lab 9):** create an OAuth client ID (Web application) in Google Cloud Console with the JavaScript origin `https://localhost:3001`. Put the ID in `GOOGLE_CLIENT_ID` (backend `.env`) and `VITE_GOOGLE_CLIENT_ID` (`restaurant-frontend/.env`), then restart both.
 
-```bash
-brew install mkcert nss
-mkcert -install
-mkcert -pkcs12 localhost
-mv localhost.p12 src/main/resources/keystore.p12   # password: changeit (git-ignored)
-```
+**Admin the lab way (Lab 3):** sign up, then
+`docker exec -it postgres_restaurant psql -U manager -d postgres -c "UPDATE user_info SET role='ROLE_ADMIN' WHERE username='boss';"`
 
-### 3. Database
-
-- **dev** (PostgreSQL): `docker compose --env-file src/main/resources/.env up -d`
-- **test** (H2): set `SPRING_PROFILES_ACTIVE=test` and the H2 lines in `.env`
-  (H2 console: `https://localhost:8443/h2-console`, URL with `;CIPHER=AES`, password `filepwd userpwd`).
-
-### 4. Backend
-
-```bash
-./mvnw spring-boot:run      # https://localhost:8443
-./mvnw test                 # 18 tests, uses H2 and needs no .env
-```
-
-### 5. Make an admin (Lab 3)
-
-Sign up `boss`, then:
-
-```bash
-docker exec -it postgres_restaurant psql -U manager -d postgres \
-  -c "UPDATE user_info SET role = 'ROLE_ADMIN' WHERE username = 'boss';"
-```
-
-### 6. Frontend
-
-```bash
-cd restaurant-frontend
-cp .env.example .env        # VITE_GOOGLE_CLIENT_ID = your Google OAuth client id
-npm install
-npm run dev                 # https://localhost:3001  (Firefox works best with self-signed certs)
-```
-
-For Google login create an OAuth client (Web application) with the authorised JavaScript origin
-`https://localhost:3001`, and put the same client id in `GOOGLE_CLIENT_ID` (backend) and
-`VITE_GOOGLE_CLIENT_ID` (frontend).
+**H2 console** (H2 setup only): https://localhost:8443/h2-console with the JDBC URL, username and password from `.env`.
 
 ## API
 
-| Method | Path | Access |
+| Method | Path | Who |
 |---|---|---|
-| POST | `/api/auth/signup` | public |
-| POST | `/api/auth/login` | public — sets the `__Host-token` cookie |
-| POST | `/api/auth/google` | public — body `{ "credential": "<Google ID token>" }` |
-| GET | `/api/auth/me` | logged in — `{ username, name, role }` |
-| POST | `/api/auth/logout` | public — revokes the token, clears the cookie |
+| POST | `/api/auth/signup` | anyone |
+| POST | `/api/auth/login` | anyone (sets the `__Host-token` cookie) |
+| POST | `/api/auth/google` | anyone, body `{ "credential": "<Google ID token>" }` |
+| GET | `/api/auth/me` | logged in, returns `{ username, name, role }` |
+| POST | `/api/auth/logout` | anyone (revokes the token, clears the cookie) |
 | GET | `/api/restaurants?offset=0&pageSize=10&sortBy=name` | USER, ADMIN |
-| GET | `/api/restaurants/{id}`, `/name/{name}`, `/location/{location}` | USER, ADMIN |
-| POST / PUT | `/api/restaurants` | ADMIN |
+| GET | `/api/restaurants/{id}` · `/name/{name}` · `/location/{location}` | USER, ADMIN |
+| POST · PUT | `/api/restaurants` | ADMIN |
 | DELETE | `/api/restaurants/{id}` | ADMIN |
 
-Error responses: 400 validation / bad input, 401 not logged in or bad token, 403 wrong role,
-404 not found, 409 conflict, 500 generic message only.
+Errors: `400` bad input · `401` not logged in / bad token · `403` wrong role · `404` not found · `409` conflict · `500` generic message.
+
+## Project layout
+
+```
+src/main/java/ku/restaurant/
+├── config/       AdminAccountInitializer, JacksonConfig
+├── controller/   AuthenticationController, RestaurantController, GlobalExceptionHandler
+├── dto/          request / response objects with validation
+├── entity/       Restaurant, User
+├── listener/     AuthenticationEventListener, AuthorizationEventListener
+├── repository/   RestaurantRepository, UserRepository
+├── security/     SecurityConfig, JwtUtil, JwtAuthFilter, JwtCookieAuthFilter, CorsConfig,
+│                 AttributeEncryptor, entry point / access-denied handlers
+├── service/      RestaurantService, UserService, CustomUserDetailsService
+└── util/         LogSanitizer
+restaurant-frontend/   React + Vite (Login, Register, Restaurant, RestaurantAdd, GoogleLoginButton)
+scripts/smoke-test.sh  end-to-end checks
+setup.sh               one-time setup
+docker-compose.yml     PostgreSQL
+```

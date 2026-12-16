@@ -1,5 +1,6 @@
 # PostgreSQL for the "dev" profile (Lab 3). Values come from src/main/resources/.env
 #   docker compose --env-file src/main/resources/.env up -d
+name: restaurant
 services:
   postgres:
     image: postgres:17

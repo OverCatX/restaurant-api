@@ -11,6 +11,7 @@ import ku.restaurant.dto.LoginRequest;
 import ku.restaurant.dto.SignupRequest;
 import ku.restaurant.dto.UserInfoResponse;
 import ku.restaurant.entity.User;
+import ku.restaurant.security.InvalidGoogleTokenException;
 import ku.restaurant.security.JwtUtil;
 import ku.restaurant.security.SecurityConfig;
 import ku.restaurant.service.UserService;
@@ -24,7 +25,6 @@ import org.springframework.http.ResponseCookie;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -109,14 +109,14 @@ public class AuthenticationController {
         try {
             idToken = googleVerifier.verify(request.getCredential());
         } catch (GeneralSecurityException | IllegalArgumentException e) {
-            throw new BadCredentialsException("Invalid Google token", e);
+            throw new InvalidGoogleTokenException("Invalid Google token", e);
         }
         if (idToken == null)
-            throw new BadCredentialsException("Invalid Google token");
+            throw new InvalidGoogleTokenException("Invalid Google token");
 
         GoogleIdToken.Payload payload = idToken.getPayload();
         if (!Boolean.TRUE.equals(payload.getEmailVerified()))
-            throw new BadCredentialsException("Google email is not verified");
+            throw new InvalidGoogleTokenException("Google email is not verified");
 
         String email = payload.getEmail();
         String name = (String) payload.get("name");
